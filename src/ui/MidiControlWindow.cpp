@@ -1,6 +1,7 @@
 #include "MidiControlWindow.h"
 
 #include <Button.h>
+#include <CheckBox.h>
 #include <GroupView.h>
 #include <LayoutBuilder.h>
 #include <Menu.h>
@@ -71,7 +72,8 @@ static void trigger_label(const MidiCtlMapping &m, bool learning, char *buf, siz
 MidiControlWindow::MidiControlWindow(BMessenger target)
     : BWindow(BRect(160, 160, 760, 460), "MIDI Control", B_TITLED_WINDOW,
               B_ASYNCHRONOUS_CONTROLS | B_AUTO_UPDATE_SIZE_LIMITS),
-      m_target(target), m_cur_source(""), m_learn_index(-1), m_source(NULL), m_rows_box(NULL)
+      m_target(target), m_cur_source(""), m_learn_index(-1), m_source(NULL), m_follow(NULL),
+      m_rows_box(NULL)
 {
     m_source = new BMenuField("source", "Control input:", new BPopUpMenu("(none)"));
 
@@ -88,6 +90,11 @@ MidiControlWindow::MidiControlWindow(BMessenger target)
     // The effect plug-ins hear the same device (pluginhost_process_fx_midi).
     BStringView *hint2 =
         new BStringView("hint2", "Effect plug-ins with MIDI features of their own hear it too.");
+    // A drum machine or another program that sends MIDI Start/Stop leads.
+    m_follow = new BCheckBox("follow", "Follow MIDI Start, Continue and Stop",
+                             new BMessage(MSG_MIDICTL_FOLLOW));
+    m_follow->SetToolTip("Play and stop when the program on the control input does. "
+                         "Kasen keeps its own tempo.");
 
     BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)
         .SetInsets(B_USE_WINDOW_INSETS)
@@ -97,6 +104,7 @@ MidiControlWindow::MidiControlWindow(BMessenger target)
         .Add(add)
         .End()
         .Add(scroll)
+        .Add(m_follow)
         .Add(hint)
         .Add(hint2);
 
@@ -275,6 +283,9 @@ void MidiControlWindow::ApplySnapshot(const BMessage *snap)
     int32 learn = -1;
     snap->FindInt32("learn", &learn);
     m_learn_index = learn;
+    bool follow = false;
+    snap->FindBool("follow", &follow);
+    m_follow->SetValue(follow ? B_CONTROL_ON : B_CONTROL_OFF);
 
     // Rebuild the control-input source menu.
     BMenu *menu = m_source->Menu();
@@ -318,6 +329,7 @@ void MidiControlWindow::MessageReceived(BMessage *message)
         case MSG_MIDICTL_REMOVE:
         case MSG_MIDICTL_SOURCE:
         case MSG_MIDICTL_ADD:
+        case MSG_MIDICTL_FOLLOW:
             m_target.SendMessage(message);
             break;
         default:
