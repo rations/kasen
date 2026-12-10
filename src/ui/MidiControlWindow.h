@@ -8,6 +8,7 @@
 #include "engine/midicontrol.h" // MidiCtlMapping (POD, carried in snapshots)
 
 class BButton;
+class BCheckBox;
 class BGroupView;
 class BMenuField;
 class StepperControl;
@@ -59,6 +60,7 @@ private:
     int m_learn_index;
 
     BMenuField *m_source;   // control_in source picker
+    BCheckBox *m_follow;    // follow MIDI Start/Continue/Stop
     BGroupView *m_rows_box; // vertical container the Row controls live in
     std::vector<Row> m_rows;
 };

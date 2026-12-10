@@ -62,6 +62,11 @@ typedef struct {
  * the main window so transport actions drive the toolbar buttons (keeping the
  * UI in sync) rather than calling the engine blindly. */
 typedef void (*MidiCtlTransportFn)(int which, gpointer user);
+/* Follow hook for MIDI Start (0xFA), Continue (0xFB), Stop (0xFC) and Song
+ * Position Pointer (0xF2, `song_pos` in sixteenth notes) on control_in, so
+ * Kasen plays along with a program or drum machine that sends them. Called
+ * only while following is on (midicontrol_set_follow). */
+typedef void (*MidiCtlFollowFn)(guint8 status, guint song_pos, gpointer user);
 /* Fired after MIDI learn captures a binding, so an open window can refresh. */
 typedef void (*MidiCtlChangedFn)(gpointer user);
 /* Fired after a mapping changes an effect's bypass or wet/dry on track `t`, so an
@@ -88,6 +93,11 @@ void midicontrol_dispatch_event(JackDawProject *p, const guint8 *data, guint8 si
 void midicontrol_set_transport_cb(MidiCtlTransportFn fn, gpointer user);
 void midicontrol_set_changed_cb(MidiCtlChangedFn fn, gpointer user);
 void midicontrol_set_fx_cb(MidiCtlFxFn fn, gpointer user);
+void midicontrol_set_follow_cb(MidiCtlFollowFn fn, gpointer user);
+
+/* Follow MIDI Start/Continue/Stop/Song Position (per project, off by default). */
+void midicontrol_set_follow(gboolean on);
+gboolean midicontrol_get_follow(void);
 
 /* Per-project persistence (mappings reference track/FX indices). */
 void midicontrol_save_keyfile(GKeyFile *kf);

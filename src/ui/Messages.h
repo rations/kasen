@@ -135,6 +135,7 @@ enum {
     MSG_MIDICTL_LEARN = 'mcln',    // dialog -> main: arm learn for int32 "index" (-1 off)
     MSG_MIDICTL_UPDATE = 'mcup',   // dialog -> main: int32 "index" + the 8 mapping fields
     MSG_MIDICTL_SOURCE = 'mcsr',   // dialog -> main: string "port" for control_in ("" = none)
+    MSG_MIDICTL_FOLLOW = 'mcfl',   // dialog -> main: follow MIDI Start/Stop on control_in
 
     // Engine event hook -> window (posted from JACK notification threads via
     // BMessenger; handlers re-read engine state, payloads carry no pointers).

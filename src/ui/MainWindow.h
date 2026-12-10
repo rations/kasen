@@ -50,6 +50,7 @@ public:
     // Invoked by the midicontrol dispatch hooks (which run on this looper via the
     // control-poll tick): a mapped transport action, and the post-learn refresh.
     void MidiCtlTransport(int which);
+    void MidiCtlFollow(uint8 status, uint32 song_pos);
     void SendMidiCtlSnapshot();
 
 private:

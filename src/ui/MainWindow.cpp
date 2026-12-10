@@ -28,6 +28,7 @@
 #include "engine/jackdaw-engine.h"
 #include "engine/midicontrol.h"
 #include "engine/settings.h"
+#include "engine/tempomap.h"
 #include "host/pluginhost.h"
 #include "Messages.h"
 #include "FxWindow.h"
@@ -67,6 +68,10 @@ static const bigtime_t kMidiCtlPollUsec = 20000; // ~50 Hz
 static void midictl_transport_cb(int which, void *user)
 {
     static_cast<MainWindow *>(user)->MidiCtlTransport(which);
+}
+static void midictl_follow_cb(guint8 status, guint song_pos, void *user)
+{
+    static_cast<MainWindow *>(user)->MidiCtlFollow(status, song_pos);
 }
 static void midictl_changed_cb(void *user)
 {
@@ -316,6 +321,7 @@ MainWindow::MainWindow(JackDawProject *project)
     midicontrol_set_transport_cb(midictl_transport_cb, this);
     midicontrol_set_changed_cb(midictl_changed_cb, this);
     midicontrol_set_fx_cb(midictl_fx_cb, this);
+    midicontrol_set_follow_cb(midictl_follow_cb, this);
     m_midictl_tick =
         new BMessageRunner(BMessenger(this), BMessage(MSG_MIDICTL_POLL), kMidiCtlPollUsec);
 }
@@ -1245,6 +1251,7 @@ void MainWindow::SendMidiCtlSnapshot()
     const gchar *src = jackdaw_engine_get_control_source();
     snap.AddString("cursource", src ? src : "");
     snap.AddInt32("learn", midicontrol_get_learn());
+    snap.AddBool("follow", midicontrol_get_follow());
 
     BMessenger(m_midictl_window).SendMessage(&snap);
 }
@@ -1270,6 +1277,37 @@ void MainWindow::MidiCtlTransport(int which)
             break;
         case ACT_TRANSPORT_REC:
             TransportRecord();
+            break;
+        default:
+            break;
+    }
+}
+
+// Another program leads (MIDI Start, Continue, Stop, Song Position Pointer on
+// control_in). Kasen keeps its own tempo: MIDI clock is not followed.
+void MainWindow::MidiCtlFollow(uint8 status, uint32 song_pos)
+{
+    bool rolling = jackdaw_engine_is_playing() || jackdaw_engine_is_counting_in();
+    switch (status) {
+        case 0xFA: // Start: from the beginning
+            if (rolling)
+                TransportStop();
+            jackdaw_engine_locate(0);
+            jackdaw_engine_start_playback();
+            break;
+        case 0xFB: // Continue: from where it is
+            if (!rolling)
+                jackdaw_engine_start_playback();
+            break;
+        case 0xFC:
+            TransportStop();
+            break;
+        case 0xF2: // Song Position Pointer, in sixteenths: moves a stopped transport
+            if (!rolling) {
+                TempoMap tm;
+                tempomap_from_project(&tm, m_project, jackdaw_engine_get_sample_rate());
+                jackdaw_engine_locate(tempomap_beat_to_frame(&tm, song_pos / 4.0));
+            }
             break;
         default:
             break;
@@ -1696,6 +1734,10 @@ void MainWindow::MessageReceived(BMessage *message)
             SendMidiCtlSnapshot();
             break;
         }
+        case MSG_MIDICTL_FOLLOW:
+            midicontrol_set_follow(!midicontrol_get_follow());
+            SendMidiCtlSnapshot();
+            break;
 
         case MSG_OPT_PLUGINS: {
             // Rescan now, behind the same progress window the startup scan

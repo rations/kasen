@@ -13,6 +13,9 @@ static MidiCtlChangedFn g_changed_cb;
 static gpointer g_changed_user;
 static MidiCtlFxFn g_fx_cb;
 static gpointer g_fx_user;
+static MidiCtlFollowFn g_follow_cb;
+static gpointer g_follow_user;
+static gboolean g_follow;
 
 /* ---- Lifecycle / table management ------------------------------------- */
 
@@ -78,6 +81,7 @@ void midicontrol_clear(void)
     if (mappings)
         g_array_set_size(mappings, 0);
     g_learn_index = -1;
+    g_follow = FALSE;
 }
 
 void midicontrol_set_learn(gint i)
@@ -105,6 +109,21 @@ void midicontrol_set_fx_cb(MidiCtlFxFn fn, gpointer u)
 {
     g_fx_cb = fn;
     g_fx_user = u;
+}
+
+void midicontrol_set_follow_cb(MidiCtlFollowFn fn, gpointer u)
+{
+    g_follow_cb = fn;
+    g_follow_user = u;
+}
+
+void midicontrol_set_follow(gboolean on)
+{
+    g_follow = on;
+}
+gboolean midicontrol_get_follow(void)
+{
+    return g_follow;
 }
 
 /* ---- Event parsing ----------------------------------------------------- */
@@ -204,7 +223,21 @@ static void notify_fx(JackDawProject *p, const MidiCtlMapping *m)
 void midicontrol_dispatch_event(JackDawProject *p, const guint8 *data, guint8 size)
 {
     CtlEvent e;
-    if (!p || !mappings || !parse_event(data, size, &e))
+    if (!p || !data || size < 1)
+        return;
+    /* System messages from a program or drum machine that leads (they have no
+     * channel, so mappings and MIDI learn never see them). */
+    if (data[0] >= 0xF0) {
+        if (!g_follow || !g_follow_cb)
+            return;
+        if (data[0] == 0xFA || data[0] == 0xFB || data[0] == 0xFC)
+            g_follow_cb(data[0], 0, g_follow_user);
+        else if (data[0] == 0xF2 && size >= 3)
+            g_follow_cb(0xF2, (guint)(data[1] & 0x7F) | (guint)(data[2] & 0x7F) << 7,
+                        g_follow_user);
+        return;
+    }
+    if (!mappings || !parse_event(data, size, &e))
         return;
 
     /* MIDI learn: capture this trigger into the armed mapping. Only on a press
@@ -351,6 +384,7 @@ void midicontrol_save_keyfile(GKeyFile *kf)
 {
     guint n = mappings ? mappings->len : 0;
     g_key_file_set_integer(kf, "midicontrol", "count", (gint)n);
+    g_key_file_set_boolean(kf, "midicontrol", "follow", g_follow);
     for (guint i = 0; i < n; i++) {
         MidiCtlMapping *m = &g_array_index(mappings, MidiCtlMapping, i);
         char grp[32];
@@ -373,6 +407,7 @@ void midicontrol_load_keyfile(GKeyFile *kf)
         midicontrol_init();
     if (!g_key_file_has_group(kf, "midicontrol"))
         return;
+    g_follow = g_key_file_get_boolean(kf, "midicontrol", "follow", NULL);
 
     gint n = g_key_file_get_integer(kf, "midicontrol", "count", NULL);
     if (n < 0)
